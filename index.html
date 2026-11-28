@@ -385,16 +385,249 @@
 (function () {
   if (typeof window === 'undefined' || window === window.parent) return;
 
-  try {
-    if (window.parent.__hasDirectOverlay) return;
-  } catch (error) {}
+  window.__isOverlayBridgeActive = true;
 
   function initBridge() {
+    const apertureHalf = 5;
+
+    function createShield() {
+      const shield = document.createElement('div');
+      Object.assign(shield.style, {
+        position: 'fixed',
+        background: 'transparent',
+        zIndex: '2147483646',
+        pointerEvents: 'auto',
+        display: 'none'
+      });
+      return shield;
+    }
+
+    const topShield = createShield();
+    const bottomShield = createShield();
+    const leftShield = createShield();
+    const rightShield = createShield();
+    const shields = [topShield, bottomShield, leftShield, rightShield];
+
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.accept = 'image/*';
     fileInput.style.display = 'none';
+
+    for (const shield of shields) {
+      document.body.appendChild(shield);
+    }
     document.body.appendChild(fileInput);
+
+    let isLensActive = false;
+    let mouseX = window.innerWidth / 2;
+    let mouseY = window.innerHeight / 2;
+
+    const boundDocuments = new WeakSet();
+    const observedIframes = new WeakSet();
+    const bridgedWindows = new WeakSet();
+
+    function getWindowOffset(targetWindow) {
+      let offsetX = 0;
+      let offsetY = 0;
+      let currentWindow = targetWindow;
+
+      while (currentWindow && currentWindow !== window) {
+        const frameElement = currentWindow.frameElement;
+        if (!frameElement) break;
+        const rect = frameElement.getBoundingClientRect();
+        offsetX += rect.left;
+        offsetY += rect.top;
+        currentWindow = currentWindow.parent;
+      }
+
+      return { offsetX, offsetY };
+    }
+
+    function findIframeByWindow(sourceWindow, rootDoc) {
+      const doc = rootDoc || document;
+      const iframes = doc.querySelectorAll('iframe');
+      for (const iframe of iframes) {
+        if (iframe.contentWindow === sourceWindow) {
+          return iframe;
+        }
+        try {
+          if (iframe.contentDocument) {
+            const nested = findIframeByWindow(sourceWindow, iframe.contentDocument);
+            if (nested) return nested;
+          }
+        } catch (error) {}
+      }
+      return null;
+    }
+
+    function hasUnbridgedCrossOriginIframe(rootDoc) {
+      const doc = rootDoc || document;
+      const iframes = doc.querySelectorAll('iframe');
+      for (const iframe of iframes) {
+        try {
+          if (!iframe.contentWindow) continue;
+          if (!iframe.contentDocument) {
+            if (!bridgedWindows.has(iframe.contentWindow)) {
+              return true;
+            }
+          } else if (hasUnbridgedCrossOriginIframe(iframe.contentDocument)) {
+            return true;
+          }
+        } catch (error) {
+          if (iframe.contentWindow && !bridgedWindows.has(iframe.contentWindow)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function updateShields() {
+      if (!isLensActive || !hasUnbridgedCrossOriginIframe()) {
+        for (const shield of shields) {
+          shield.style.display = 'none';
+        }
+        return;
+      }
+
+      const holeLeft = Math.max(0, mouseX - apertureHalf);
+      const holeTop = Math.max(0, mouseY - apertureHalf);
+      const holeRight = Math.min(window.innerWidth, mouseX + apertureHalf);
+      const holeBottom = Math.min(window.innerHeight, mouseY + apertureHalf);
+      const holeHeight = Math.max(0, holeBottom - holeTop);
+
+      Object.assign(topShield.style, {
+        display: 'block',
+        top: '0',
+        left: '0',
+        right: '0',
+        height: holeTop + 'px'
+      });
+
+      Object.assign(bottomShield.style, {
+        display: 'block',
+        top: holeBottom + 'px',
+        left: '0',
+        right: '0',
+        bottom: '0'
+      });
+
+      Object.assign(leftShield.style, {
+        display: 'block',
+        top: holeTop + 'px',
+        height: holeHeight + 'px',
+        left: '0',
+        width: holeLeft + 'px'
+      });
+
+      Object.assign(rightShield.style, {
+        display: 'block',
+        top: holeTop + 'px',
+        height: holeHeight + 'px',
+        left: holeRight + 'px',
+        right: '0'
+      });
+    }
+
+    function sendMousePosition(x, y) {
+      mouseX = x;
+      mouseY = y;
+      updateShields();
+      window.parent.postMessage({
+        type: 'OVERLAY_MOUSEMOVE',
+        clientX: mouseX,
+        clientY: mouseY
+      }, '*');
+    }
+
+    function handleKeyDown(event) {
+      if (event.altKey && (event.code === 'KeyP' || event.key.toLowerCase() === 'p')) {
+        event.preventDefault();
+        window.parent.postMessage({ type: 'OVERLAY_TOGGLE_LENS' }, '*');
+      }
+
+      if (event.altKey && (event.code === 'KeyD' || event.key.toLowerCase() === 'd')) {
+        event.preventDefault();
+        fileInput.click();
+      }
+    }
+
+    function bindIframe(iframe) {
+      try {
+        if (!iframe.contentWindow) return;
+        const frameWin = iframe.contentWindow;
+        const frameDoc = iframe.contentDocument;
+
+        if (!frameDoc) {
+          frameWin.postMessage({ type: 'OVERLAY_PING' }, '*');
+          updateShields();
+          return;
+        }
+
+        if (frameWin.__isOverlayBridgeActive) return;
+
+        if (!boundDocuments.has(frameDoc)) {
+          boundDocuments.add(frameDoc);
+
+          frameDoc.addEventListener('mousemove', function (event) {
+            const offset = getWindowOffset(frameWin);
+            sendMousePosition(offset.offsetX + event.clientX, offset.offsetY + event.clientY);
+          }, true);
+
+          frameDoc.addEventListener('keydown', handleKeyDown, true);
+        }
+
+        frameDoc.querySelectorAll('iframe').forEach(observeIframe);
+      } catch (error) {
+        try {
+          iframe.contentWindow.postMessage({ type: 'OVERLAY_PING' }, '*');
+        } catch (nestedError) {}
+        updateShields();
+      }
+    }
+
+    function observeIframe(iframe) {
+      if (!observedIframes.has(iframe)) {
+        observedIframes.add(iframe);
+        iframe.addEventListener('load', function () {
+          bindIframe(iframe);
+        });
+      }
+      bindIframe(iframe);
+    }
+
+    function notifyChildIframes(message) {
+      const iframes = document.querySelectorAll('iframe');
+      for (const iframe of iframes) {
+        if (iframe.contentWindow) {
+          const rect = iframe.getBoundingClientRect();
+          const payload = Object.assign({}, message);
+          if (typeof message.clientX === 'number' && typeof message.clientY === 'number') {
+            payload.clientX = message.clientX - rect.left;
+            payload.clientY = message.clientY - rect.top;
+          }
+          iframe.contentWindow.postMessage(payload, '*');
+        }
+      }
+    }
+
+    document.querySelectorAll('iframe').forEach(observeIframe);
+
+    const observer = new MutationObserver(function (mutations) {
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) {
+          if (node.nodeType === 1) {
+            if (node.tagName === 'IFRAME') {
+              observeIframe(node);
+            } else if (node.querySelectorAll) {
+              node.querySelectorAll('iframe').forEach(observeIframe);
+            }
+          }
+        }
+      }
+    });
+
+    observer.observe(document.documentElement, { childList: true, subtree: true });
 
     fileInput.addEventListener('change', function (event) {
       const selectedFile = event.target.files[0];
@@ -411,25 +644,75 @@
       fileInput.value = '';
     });
 
-    window.addEventListener('mousemove', function (event) {
-      window.parent.postMessage({
-        type: 'OVERLAY_MOUSEMOVE',
-        clientX: event.clientX,
-        clientY: event.clientY
-      }, '*');
-    }, true);
+    window.addEventListener('message', function (event) {
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
 
-    window.addEventListener('keydown', function (event) {
-      if (event.altKey && (event.code === 'KeyP' || event.key.toLowerCase() === 'p')) {
-        event.preventDefault();
+      if (event.source === window.parent) {
+        if (data.type === 'OVERLAY_PING') {
+          window.parent.postMessage({ type: 'OVERLAY_BRIDGE_READY' }, '*');
+          notifyChildIframes({ type: 'OVERLAY_PING' });
+          return;
+        }
+
+        if (data.type === 'OVERLAY_LENS_STATE') {
+          isLensActive = Boolean(data.active);
+          if (typeof data.clientX === 'number' && typeof data.clientY === 'number') {
+            mouseX = data.clientX;
+            mouseY = data.clientY;
+          }
+          updateShields();
+          notifyChildIframes({
+            type: 'OVERLAY_LENS_STATE',
+            active: isLensActive,
+            clientX: mouseX,
+            clientY: mouseY
+          });
+          return;
+        }
+        return;
+      }
+
+      if (data.type === 'OVERLAY_BRIDGE_READY') {
+        if (event.source) {
+          bridgedWindows.add(event.source);
+          updateShields();
+        }
+        return;
+      }
+
+      if (data.type === 'OVERLAY_MOUSEMOVE') {
+        if (event.source) {
+          bridgedWindows.add(event.source);
+          const sourceIframe = findIframeByWindow(event.source);
+          if (sourceIframe) {
+            const rect = sourceIframe.getBoundingClientRect();
+            const offset = getWindowOffset(sourceIframe.ownerDocument.defaultView);
+            sendMousePosition(offset.offsetX + rect.left + data.clientX, offset.offsetY + rect.top + data.clientY);
+          }
+        }
+        return;
+      }
+
+      if (data.type === 'OVERLAY_TOGGLE_LENS') {
         window.parent.postMessage({ type: 'OVERLAY_TOGGLE_LENS' }, '*');
+        return;
       }
 
-      if (event.altKey && (event.code === 'KeyD' || event.key.toLowerCase() === 'd')) {
-        event.preventDefault();
-        fileInput.click();
+      if (data.type === 'OVERLAY_IMAGE' && typeof data.dataUrl === 'string') {
+        window.parent.postMessage({ type: 'OVERLAY_IMAGE', dataUrl: data.dataUrl }, '*');
       }
+    });
+
+    window.addEventListener('mousemove', function (event) {
+      sendMousePosition(event.clientX, event.clientY);
     }, true);
+
+    window.addEventListener('resize', updateShields);
+
+    window.addEventListener('keydown', handleKeyDown, true);
+
+    window.parent.postMessage({ type: 'OVERLAY_BRIDGE_READY' }, '*');
   }
 
   if (document.readyState === 'loading') {
