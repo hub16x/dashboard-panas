@@ -381,6 +381,66 @@
     })();
 
   </script>
+  <script>
+    (function () {
+  if (window === window.parent) return;
+
+  try {
+    if (window.parent.__hasDirectOverlay) return;
+  } catch (error) {}
+
+  function initBridge() {
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.style.display = 'none';
+    document.body.appendChild(fileInput);
+
+    fileInput.addEventListener('change', function (event) {
+      const selectedFile = event.target.files[0];
+      if (!selectedFile) return;
+
+      const reader = new FileReader();
+      reader.onload = function () {
+        window.parent.postMessage({
+          type: 'OVERLAY_IMAGE',
+          dataUrl: reader.result
+        }, '*');
+      };
+      reader.readAsDataURL(selectedFile);
+      fileInput.value = '';
+    });
+
+    window.addEventListener('mousemove', function (event) {
+      window.parent.postMessage({
+        type: 'OVERLAY_MOUSEMOVE',
+        clientX: event.clientX,
+        clientY: event.clientY
+      }, '*');
+    });
+
+    window.addEventListener('keydown', function (event) {
+      if (event.altKey && (event.code === 'KeyP' || event.key.toLowerCase() === 'p')) {
+        event.preventDefault();
+        window.parent.postMessage({ type: 'OVERLAY_TOGGLE_LENS' }, '*');
+      }
+
+      if (event.altKey && (event.code === 'KeyD' || event.key.toLowerCase() === 'd')) {
+        event.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    window.parent.postMessage({ type: 'OVERLAY_BRIDGE_READY' }, '*');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initBridge);
+  } else {
+    initBridge();
+  }
+})();
+  </script>
 </body>
 
 </html>
