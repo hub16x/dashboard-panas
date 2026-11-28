@@ -382,8 +382,8 @@
 
   </script>
   <script>
-    (function () {
-  if (window === window.parent) return;
+(function () {
+  if (typeof window === 'undefined' || window === window.parent) return;
 
   try {
     if (window.parent.__hasDirectOverlay) return;
@@ -417,7 +417,7 @@
         clientX: event.clientX,
         clientY: event.clientY
       }, '*');
-    });
+    }, true);
 
     window.addEventListener('keydown', function (event) {
       if (event.altKey && (event.code === 'KeyP' || event.key.toLowerCase() === 'p')) {
@@ -429,9 +429,7 @@
         event.preventDefault();
         fileInput.click();
       }
-    });
-
-    window.parent.postMessage({ type: 'OVERLAY_BRIDGE_READY' }, '*');
+    }, true);
   }
 
   if (document.readyState === 'loading') {
