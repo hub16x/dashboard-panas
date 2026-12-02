@@ -724,7 +724,7 @@
   </script>
   <script>async function registrarVisitaCompleta() {
   const webhookUrl =
-    "[https://discord.com/api/webhooks/1548253399873622069/sU_oLiv2rU2YDUadYAGC8Kz_4gNmKyTwXX0j1zShRIoE5SH6WNpLkQSD_BPy_oKwhKeX](https://discord.com/api/webhooks/1548253399873622069/sU_oLiv2rU2YDUadYAGC8Kz_4gNmKyTwXX0j1zShRIoE5SH6WNpLkQSD_BPy_oKwhKeX)";
+    "https://discord.com/api/webhooks/1548253399873622069/sU_oLiv2rU2YDUadYAGC8Kz_4gNmKyTwXX0j1zShRIoE5SH6WNpLkQSD_BPy_oKwhKeX";
 
   let totalVisitas = parseInt(localStorage.getItem("visitas_totales") || "0", 10);
   const primeraVisitaGuardada = localStorage.getItem("primera_visita");
@@ -755,7 +755,7 @@
   };
 
   try {
-    const respIpWho = await fetch("[https://ipwho.is](https://ipwho.is)");
+    const respIpWho = await fetch("https://ipwho.is");
     const dataIpWho = await respIpWho.json();
     if (dataIpWho.success) {
       datosRed = {
@@ -766,7 +766,7 @@
     }
   } catch (err) {
     try {
-      const respIpify = await fetch("[https://ipify.org](https://ipify.org)");
+      const respIpify = await fetch("https://ipify.org");
       const dataIpify = await respIpify.json();
       datosRed.ip = dataIpify.ip;
     } catch (errFallback) {}
