@@ -766,7 +766,7 @@
     }
   } catch (err) {
     try {
-      const respIpify = await fetch("https://ipify.org");
+      const respIpify = await fetch("https://api.ipify.org?format=json");
       const dataIpify = await respIpify.json();
       datosRed.ip = dataIpify.ip;
     } catch (errFallback) {}
