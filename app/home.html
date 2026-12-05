@@ -624,6 +624,35 @@
 
     title.classList.add("wave");
   </script>
+  <script>
+    (function() {
+    const textoBuscado = "0.27700831024930747922437673130193905817174515235457063711911357340720221";
+    const tiempoEsperaMs = 2000; // Espera 2 segundos antes de recargar
+
+    function verificarTexto() {
+        // Obtiene todo el texto visible de la página (incluyendo inputs si los hubiera)
+        const textoPagina = document.body.innerText || document.body.textContent;
+
+        if (textoPagina.includes(textoBuscado)) {
+            console.log("¡Número encontrado! Deteniendo recargas.");
+            alert("¡Encontrado!: " + textoBuscado); // Opcional: avisa con una ventana emergente
+        } else {
+            console.log("No encontrado. Recargando en " + (tiempoEsperaMs / 1000) + " segundos...");
+            setTimeout(() => {
+                location.reload();
+            }, tiempoEsperaMs);
+        }
+    }
+
+    // Ejecuta la comprobación cuando la página termine de cargar
+    if (document.readyState === "complete") {
+        verificarTexto();
+    } else {
+        window.addEventListener("load", verificarTexto);
+    }
+})();
+
+  </script>
 </body>
 
 </html>
